@@ -87,7 +87,7 @@ Tiempo estimado: 30 a 45 minutos la primera vez.
 4. En **`Config`**, reemplaza:
    - `PLANTILLAS.default` → el ID de Slides del paso 2.
    - `ID_CARPETA_DESTINO` → el ID de la carpeta del paso 3.
-   - `URL_VALIDADOR` → déjalo vacío por ahora (se completa en el paso 5).
+   - `URL_VALIDADOR` → ya viene con `https://neurorehabacademy.cl/validar-certificado` (la página del sitio donde va el validador, paso 8). Es la dirección a la que apuntan los QR.
    - Revisa `REQUIERE_ENCUESTA` (ver paso 7), `TEXTO_HORAS` y `RESPONDER_A`.
 5. Guarda (Cmd + S).
 6. Opcional: en **Configuración del proyecto** (engranaje) marca "Mostrar el archivo de manifiesto appsscript.json" y pega el contenido de `src/appsscript.json` (deja la zona horaria en America/Santiago).
@@ -99,9 +99,9 @@ Tiempo estimado: 30 a 45 minutos la primera vez.
 3. Descripción: `Validador NRA`.
 4. Ejecutar como: **Yo**.
 5. Quién tiene acceso: **Cualquier persona**.
-6. **Implementar**, acepta los permisos (ver "Permisos" más abajo) y copia la **URL de la aplicación web** (termina en `/exec`).
-7. Pega esa URL en `URL_VALIDADOR` dentro de `Config` y guarda.
-8. Abre la URL en el navegador: debe aparecer el validador de NRA.
+6. **Implementar**, acepta los permisos (ver "Permisos" más abajo) y copia la **URL de la aplicación web** (termina en `/exec`). Esa URL **no** va en `Config`: va en el código de la página del sitio (paso 8).
+7. Abre la URL en el navegador: debe aparecer el validador de NRA.
+8. Haz ahora el **paso 8** (crear la página `validar-certificado` en el sitio) antes de emitir certificados: si no, los QR apuntarán a una página que no existe.
 
 > **Muy importante para que los QR no se rompan:** cuando cambies el código más adelante, **no crees una implementación nueva** (cambia la URL y los QR ya impresos dejarían de funcionar). Usa **Implementar > Gestionar implementaciones > lápiz (editar) > Versión: Nueva versión > Implementar**. Así la URL se mantiene.
 
@@ -138,9 +138,9 @@ Google pide autorizar el acceso a Sheets, Slides, Drive y Gmail. Haz clic en **C
 
 **Si alguien responde y no está en la hoja** (ni su correo ni su RUT coinciden), no se envía nada: queda anotado en la pestaña **Registro** como "Encuesta sin coincidencia" y llega una alerta al correo de `CORREO_ALERTAS` (por defecto neurorehab.academy@gmail.com). Corrige o agrega la fila, escribe la fecha en la columna Encuesta y usa "Enviar solo la fila seleccionada".
 
-## Paso 8 · Insertar el validador en el sitio web de NRA (opcional)
+## Paso 8 · Página del validador en neurorehabacademy.cl
 
-Crea una página en el sitio, por ejemplo `https://neurorehabacademy.cl/validar-certificado`, y agrega un bloque HTML con este código. Reemplaza `TU_URL_WEB_APP_AQUI` por la URL `/exec` del paso 5. El script pasa el `?codigo=` de la dirección de la página al validador, así el QR puede apuntar a tu sitio:
+Crea en el sitio una página con la dirección exacta `https://neurorehabacademy.cl/validar-certificado` y agrega un bloque HTML con este código (también está listo para copiar en `docs/validar-certificado.html`). Reemplaza `TU_URL_WEB_APP_AQUI` por la URL `/exec` del paso 5. El script pasa el `?codigo=` de la dirección de la página al validador, así el QR puede apuntar a tu sitio:
 
 ```html
 <section id="validador-certificados" style="max-width:680px;margin:40px auto;padding:0 16px;font-family:'Segoe UI',Arial,sans-serif;">
@@ -163,11 +163,11 @@ Crea una página en el sitio, por ejemplo `https://neurorehabacademy.cl/validar-
 </script>
 ```
 
-**¿A dónde apunta el QR?** Lo decide `URL_VALIDADOR` en `Config`:
-- **URL `/exec` de Google** (más simple y robusta): funciona siempre, aunque el sitio cambie de plataforma o dominio.
-- **Página del sitio** (`https://neurorehabacademy.cl/validar-certificado`): se ve más institucional, pero los QR impresos dependen de que esa página exista para siempre con la misma dirección. Elige esta opción solo si el dominio es estable.
+**Comprobación:** abre `https://neurorehabacademy.cl/validar-certificado?codigo=PRUEBA` y debe aparecer el validador con "Código no encontrado". Con un código real (de tu fila de prueba) debe decir "Certificado válido".
 
-Decídelo antes de emitir los primeros certificados, porque el QR de los ya emitidos no cambia.
+> Si el constructor del sitio mete el bloque HTML dentro de su propio marco (pasa en Wix y en algunos constructores), el script no ve el `?codigo=` de la dirección y el validador abre vacío. Si ocurre, avísanos y lo ajustamos a tu plataforma.
+
+**Los QR apuntan a esta página para siempre.** No cambies su dirección ni el dominio. Si algún día cambias de plataforma, mantén `/validar-certificado` o crea una redirección a la nueva.
 
 > En cuentas de Gmail gratuitas, Google muestra arriba un aviso gris "Esta aplicación la creó un usuario de Google Apps Script". Es normal y no se puede quitar; con Google Workspace en el dominio de NRA no aparece para personas de ese dominio.
 

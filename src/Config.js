@@ -25,7 +25,8 @@ const CONFIG = {
   //  b) la página del sitio de NRA que tiene el validador insertado
   //     (ej. https://neurorehabacademy.cl/validar-certificado), ver paso 8.
   // Mientras esté vacía, el QR y el enlace del correo no se generan.
-  URL_VALIDADOR: '',
+  // NRA usa la opción b). La página tiene que existir ANTES de emitir certificados.
+  URL_VALIDADOR: 'https://neurorehabacademy.cl/validar-certificado',
 
   // --- Hoja de cálculo ----------------------------------------------------
   // Déjalo vacío si el script está creado desde la propia hoja
