@@ -73,8 +73,8 @@ const CONFIG = {
   MAX_POR_EJECUCION: 20,
 
   // --- Marca ----------------------------------------------------------------
-  COLOR_PRIMARIO: '#0C3D5E',
-  COLOR_ACENTO: '#2A7D4F',
+  COLOR_PRIMARIO: '#0b1f4f', // navy del brand kit NRA (igual que neurorehabacademy.cl)
+  COLOR_ACENTO: '#17707f',   // teal oscuro del brand kit NRA
 };
 
 // Encabezados de la hoja "Certificados". El orden de las columnas no importa:
