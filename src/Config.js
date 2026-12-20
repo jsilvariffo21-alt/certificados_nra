@@ -61,7 +61,7 @@ const CONFIG = {
 
   // --- Correo ---------------------------------------------------------------
   NOMBRE_REMITENTE: 'NeuroRehab Academy',
-  RESPONDER_A: '', // correo de respuesta opcional, ej. contacto@tu-dominio.cl
+  RESPONDER_A: 'contacto@neurorehabacademy.cl', // a dónde llegan las respuestas al correo del certificado
   // Correo que recibe una alerta cuando alguien responde la encuesta y no está en la hoja.
   // Déjalo vacío para no recibir alertas (igual quedan en la pestaña Registro).
   CORREO_ALERTAS: 'neurorehab.academy@gmail.com',
