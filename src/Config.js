@@ -65,7 +65,7 @@ const CONFIG = {
   // Correo que recibe una alerta cuando alguien responde la encuesta y no está en la hoja.
   // Déjalo vacío para no recibir alertas (igual quedan en la pestaña Registro).
   CORREO_ALERTAS: 'neurorehab.academy@gmail.com',
-  TEXTO_HORAS: 'horas pedagógicas', // o 'horas cronológicas'
+  TEXTO_HORAS: 'horas cronológicas', // o 'horas pedagógicas'
 
   // --- Límites -------------------------------------------------------------
   // Apps Script corta cada ejecución a los 6 minutos y Gmail tiene cupo diario
