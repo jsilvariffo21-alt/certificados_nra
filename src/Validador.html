@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <title>Validador de certificados | NeuroRehab Academy</title>
+  <style>
+    :root { --primario: <?= colorPrimario ?>; --acento: <?= colorAcento ?>; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; background: #f4f7f9; color: #333; margin: 0; padding: 20px; display: flex; justify-content: center; }
+    .card { background: #fff; max-width: 520px; width: 100%; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); overflow: hidden; }
+    .header { background: var(--primario); color: #fff; padding: 24px; text-align: center; }
+    .header h1 { margin: 0; font-size: 20px; }
+    .header p { margin: 6px 0 0; font-size: 14px; opacity: 0.9; }
+    .body { padding: 24px; }
+    label { display: block; font-size: 14px; margin-bottom: 8px; color: #444; }
+    form { display: flex; gap: 8px; flex-wrap: wrap; }
+    input { flex: 1 1 220px; padding: 12px; border: 1px solid #8a8a8a; border-radius: 6px; font-size: 16px; text-transform: uppercase; }
+    input:focus, button:focus { outline: 3px solid #1D6B8A; outline-offset: 2px; }
+    button { background: var(--acento); color: #fff; border: none; padding: 12px 20px; border-radius: 6px; font-size: 16px; font-weight: bold; cursor: pointer; }
+    button:hover { filter: brightness(0.9); }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .resultado { margin-top: 20px; padding: 16px; border-radius: 6px; }
+    .resultado[hidden] { display: none; }
+    .valido { background: #edf7f1; border-left: 5px solid var(--acento); }
+    .invalido { background: #fdf2f2; border-left: 5px solid #c0392b; color: #7a1f16; }
+    .titulo { font-weight: bold; margin: 0 0 10px; }
+    .valido .titulo { color: var(--acento); }
+    dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; font-size: 15px; }
+    dt { font-weight: bold; color: var(--primario); }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    .nota { font-size: 12px; color: #666; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="header">
+      <h1>NeuroRehab Academy</h1>
+      <p>Verificación de certificados</p>
+    </div>
+    <div class="body">
+      <label for="codigo">Ingresa el código que aparece en el certificado</label>
+      <form id="formulario" novalidate>
+        <input type="text" id="codigo" name="codigo" placeholder="Ej: NRA-2026-A4F9K2"
+               autocomplete="off" spellcheck="false" maxlength="40" value="<?= codigoInicial ?>">
+        <button type="submit" id="boton">Verificar</button>
+      </form>
+      <div id="resultado" class="resultado" role="status" aria-live="polite" hidden></div>
+      <p class="nota">Por protección de datos, el RUT se muestra parcialmente.</p>
+    </div>
+  </main>
+  <div id="datos" data-resultado="<?= resultadoInicial ?>" hidden></div>
+
+  <script>
+    var caja = document.getElementById('resultado');
+    var boton = document.getElementById('boton');
+
+    function limpiar() { while (caja.firstChild) caja.removeChild(caja.firstChild); }
+
+    function parrafo(clase, texto) {
+      var p = document.createElement('p');
+      p.className = clase;
+      p.textContent = texto;
+      return p;
+    }
+
+    function mostrar(data) {
+      boton.disabled = false;
+      limpiar();
+      caja.hidden = false;
+      if (data && data.estado === 'valido') {
+        caja.className = 'resultado valido';
+        caja.appendChild(parrafo('titulo', '✓ Certificado válido y auténtico'));
+        var dl = document.createElement('dl');
+        [['Participante', data.nombre], ['RUT', data.rut], ['Programa', data.curso],
+         ['Tipo', data.tipo], ['Horas', data.horas], ['Fecha', data.fecha], ['Código', data.codigo]]
+          .forEach(function (par) {
+            if (!par[1]) return;
+            var dt = document.createElement('dt'); dt.textContent = par[0];
+            var dd = document.createElement('dd'); dd.textContent = par[1];
+            dl.appendChild(dt); dl.appendChild(dd);
+          });
+        caja.appendChild(dl);
+      } else if (data && data.estado === 'anulado') {
+        caja.className = 'resultado invalido';
+        caja.appendChild(parrafo('titulo', '✗ Certificado anulado'));
+        caja.appendChild(parrafo('', 'El código ' + data.codigo + ' existió, pero NeuroRehab Academy lo dejó sin efecto.'));
+      } else {
+        caja.className = 'resultado invalido';
+        caja.appendChild(parrafo('titulo', '✗ Código no encontrado'));
+        caja.appendChild(parrafo('', 'Revisa que el código esté bien escrito, incluidos los guiones.'));
+      }
+    }
+
+    function fallo() {
+      boton.disabled = false;
+      limpiar();
+      caja.hidden = false;
+      caja.className = 'resultado invalido';
+      caja.appendChild(parrafo('', 'No pudimos consultar el registro. Inténtalo de nuevo en unos segundos.'));
+    }
+
+    document.getElementById('formulario').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var codigo = document.getElementById('codigo').value.trim().toUpperCase();
+      if (!codigo) return;
+      boton.disabled = true;
+      limpiar();
+      caja.hidden = false;
+      caja.className = 'resultado';
+      caja.textContent = 'Consultando el registro oficial…';
+      google.script.run.withSuccessHandler(mostrar).withFailureHandler(fallo).buscarCertificado(codigo);
+    });
+
+    // Si llegó desde el QR, el servidor ya trae el resultado: se muestra sin esperar.
+    var inicial = JSON.parse(document.getElementById('datos').getAttribute('data-resultado') || 'null');
+    if (inicial) mostrar(inicial);
+  </script>
+</body>
+</html>

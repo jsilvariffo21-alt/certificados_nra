@@ -1,0 +1,6 @@
+{
+  "name": "certificados-nra-pruebas",
+  "private": true,
+  "scripts": { "test": "node prueba.js" },
+  "devDependencies": { "jsqr": "^1.4.0", "omggif": "^1.0.10" }
+}

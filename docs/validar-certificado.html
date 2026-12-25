@@ -1,0 +1,20 @@
+<!-- Bloque HTML para https://neurorehabacademy.cl/validar-certificado
+     Reemplaza TU_URL_WEB_APP_AQUI por la URL /exec del validador (guía, paso 5). -->
+<section id="validador-certificados" style="max-width:680px;margin:40px auto;padding:0 16px;font-family:'Segoe UI',Arial,sans-serif;">
+  <div style="text-align:center;margin-bottom:16px;">
+    <h2 style="color:#0C3D5E;margin-bottom:6px;">Verificación de certificados</h2>
+    <p style="color:#555;font-size:15px;margin:0;">Ingresa el código único impreso en el certificado para confirmar su validez.</p>
+  </div>
+  <iframe id="iframe-validador-nra" title="Validador de certificados NeuroRehab Academy"
+          style="width:100%;height:620px;border:1px solid #e2e8f0;border-radius:10px;display:block;"
+          loading="lazy" referrerpolicy="no-referrer"></iframe>
+</section>
+<script>
+  (function () {
+    var URL_WEB_APP = "TU_URL_WEB_APP_AQUI"; // termina en /exec
+    var codigo = new URLSearchParams(window.location.search).get("codigo") || "";
+    codigo = codigo.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 40);
+    document.getElementById("iframe-validador-nra").src =
+      codigo ? URL_WEB_APP + "?codigo=" + encodeURIComponent(codigo) : URL_WEB_APP;
+  })();
+</script>
