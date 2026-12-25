@@ -16,6 +16,7 @@ Sistema de certificados de **NeuroRehab Academy** en Google Apps Script, para cu
 |---|---|
 | `src/Config.js` | Configuración: IDs, URL del validador, opciones. El único archivo que hay que editar |
 | `src/Codigo.js` | Lógica: validador, menú, encuesta, generación de PDF y correo |
+| `src/Encuesta.js` | Crea la encuesta de satisfacción genérica y los enlaces por actividad |
 | `src/Validador.html` | Página pública del validador |
 | `src/QR_Libreria.js` | Generador de QR [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) v2.0.4 (MIT), sin servicios externos |
 | `src/appsscript.json` | Manifiesto del proyecto Apps Script |

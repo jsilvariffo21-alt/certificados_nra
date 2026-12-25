@@ -6,7 +6,7 @@ const vm = require('vm');
 const assert = require('assert');
 
 const SRC = path.join(__dirname, '..', 'src');
-const codigoFuente = ['QR_Libreria.js', 'Config.js', 'Codigo.js']
+const codigoFuente = ['QR_Libreria.js', 'Config.js', 'Codigo.js', 'Encuesta.js']
   .map(f => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n;\n');
 
 function crearEntorno(filas, opciones = {}) {
@@ -20,6 +20,8 @@ function crearEntorno(filas, opciones = {}) {
     return {
       datos,
       getName: () => nombre,
+      getSheetId: () => 'hoja-' + nombre,
+      setName: n => { hojas[n] = hojas[nombre]; delete hojas[nombre]; nombre = n; },
       getDataRange: () => ({ getValues: () => datos.map(r => r.slice()) }),
       getRange: (r, c) => ({
         setValue: v => { while (datos.length < r) datos.push([]); datos[r - 1][c - 1] = v; },
@@ -36,7 +38,59 @@ function crearEntorno(filas, opciones = {}) {
     getSheetByName: n => hojas[n] || null,
     insertSheet: n => (hojas[n] = crearHoja(n, [])),
     getSpreadsheetTimeZone: () => 'America/Santiago',
+    getSheets: () => Object.values(hojas),
+    getId: () => 'libro-1',
   };
+
+  // Google Forms: guarda cada pregunta con lo que se le configura
+  const formularios = {};
+  const propiedades = {};
+  function crearFormulario(titulo, publicado) {
+    const items = [];
+    const form = { titulo, publicado, items, destino: null, enPapelera: false, carpeta: null };
+    const nuevoItem = tipo => () => {
+      const item = { tipo };
+      ['Title', 'HelpText', 'Required', 'ChoiceValues', 'Validation', 'Rows', 'Columns'].forEach(p => {
+        item['set' + p] = v => { item[p] = v; return item; };
+      });
+      item.setBounds = (a, b) => { item.Bounds = [a, b]; return item; };
+      item.setLabels = (a, b) => { item.Labels = [a, b]; return item; };
+      item.getTitle = () => item.Title;
+      item.asListItem = () => item;
+      item.createResponse = v => {
+        if (!item.ChoiceValues.includes(v)) throw new Error('Opción inexistente: ' + v);
+        return { item, v };
+      };
+      items.push(item);
+      return item;
+    };
+    ['SectionHeader', 'Text', 'List', 'PageBreak', 'Scale', 'Grid', 'ParagraphText', 'MultipleChoice']
+      .forEach(t => { form['add' + t + 'Item'] = nuevoItem(t); });
+    ['Description', 'ConfirmationMessage', 'ProgressBar', 'AllowResponseEdits', 'ShowLinkToRespondAgain']
+      .forEach(p => { form['set' + p] = v => { form[p] = v; return form; }; });
+    const id = 'form-' + (Object.keys(formularios).length + 1);
+    Object.assign(form, {
+      getId: () => id,
+      getEditUrl: () => 'https://docs.google.com/forms/d/' + id + '/edit',
+      getItems: tipo => items.filter(i => !tipo || i.tipo === tipo),
+      isPublished: () => form.publicado,
+      isAcceptingResponses: () => true,
+      setDestination: (tipo, idLibro) => {
+        if (opciones.destinoFalla) throw new Error('No se pudo vincular');
+        form.destino = idLibro;
+        hojas['Respuestas de formulario 1'] = crearHoja('Respuestas de formulario 1', []);
+      },
+      createResponse: () => {
+        const partes = [];
+        const r = { withItemResponse: x => { partes.push(x); return r; },
+          toPrefilledUrl: () => 'https://docs.google.com/forms/d/e/' + id + '/viewform?usp=pp_url&entry.1=' + encodeURIComponent(partes[0].v) };
+        return r;
+      },
+      shortenFormUrl: url => { if (opciones.acortadorFalla) throw new Error('x'); return 'https://forms.gle/' + url.split('entry.1=')[1]; },
+    });
+    formularios[id] = form;
+    return form;
+  }
 
   function crearForma(texto) {
     const forma = {
@@ -75,6 +129,13 @@ function crearEntorno(filas, opciones = {}) {
       createFile: blob => { pdfs.push(blob); return { getUrl: () => 'https://drive.google.com/file/d/pdf' + pdfs.length }; },
     }),
     getFileById: idPlantilla => {
+      if (idPlantilla === 'libro-1') {
+        return { getParents: () => ({ hasNext: () => true, next: () => 'carpeta-de-la-hoja' }) };
+      }
+      const form = formularios[idPlantilla];
+      if (form) {
+        return { isTrashed: () => form.enPapelera, setTrashed: v => { form.enPapelera = v; }, moveTo: c => { form.carpeta = c; } };
+      }
       if (opciones.plantillaFalla) throw new Error('Plantilla inaccesible');
       return {
         makeCopy: nombre => ({
@@ -97,6 +158,7 @@ function crearEntorno(filas, opciones = {}) {
         if (opciones.sinUi) throw new Error('Cannot call SpreadsheetApp.getUi() from this context.');
         return {
           alert: (...a) => { contexto.__alertas.push(a.join(' | ')); return 'YES'; },
+          showModalDialog: (html, titulo) => { contexto.__dialogos.push(html.contenido); },
           ButtonSet: { OK: 'OK', YES_NO: 'YES_NO' }, Button: { YES: 'YES' },
           createMenu: () => ({ addItem() { return this; }, addSeparator() { return this; }, addToUi() {} }),
         };
@@ -130,7 +192,21 @@ function crearEntorno(filas, opciones = {}) {
         triggers.push(t); return t;
       } }) }) }),
     },
+    FormApp: {
+      create: crearFormulario,
+      openById: id => formularios[id],
+      ItemType: { LIST: 'List' },
+      DestinationType: { SPREADSHEET: 'SPREADSHEET' },
+      createTextValidation: () => {
+        const v = { setHelpText: () => v, requireTextIsEmail: () => v, build: () => 'correo' };
+        return v;
+      },
+    },
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: k => propiedades[k] || null, setProperty: (k, v) => { propiedades[k] = v; },
+    }) },
     HtmlService: {
+      createHtmlOutput: contenido => { const o = { contenido, setWidth: () => o, setHeight: () => o }; return o; },
       XFrameOptionsMode: { ALLOWALL: 'ALLOWALL' },
       createTemplateFromFile: () => {
         const t = { evaluate: () => ({ setTitle() { return this; }, addMetaTag() { return this; }, setXFrameOptionsMode() { return t; } }) };
@@ -138,14 +214,15 @@ function crearEntorno(filas, opciones = {}) {
       },
     },
     __alertas: [],
+    __dialogos: [],
   };
   vm.createContext(contexto);
-  vm.runInContext(codigoFuente + '\n;this.CONFIG = CONFIG; this.ESTADO = ESTADO;', contexto);
+  vm.runInContext(codigoFuente + '\n;this.CONFIG = CONFIG; this.ESTADO = ESTADO; this.ENCUESTA = ENCUESTA;', contexto);
   contexto.CONFIG.PLANTILLAS.default = 'plantilla-123';
   contexto.CONFIG.ID_CARPETA_DESTINO = 'carpeta-123';
   contexto.CONFIG.URL_VALIDADOR = 'https://script.google.com/macros/s/ABC/exec';
   Object.assign(contexto.CONFIG, opciones.config || {});
-  return { ctx: contexto, correos, papelera, pdfs, presentaciones, hojas, triggers,
+  return { ctx: contexto, correos, papelera, pdfs, presentaciones, hojas, triggers, formularios,
     setUsuario: u => { usuario = u; } };
 }
 
@@ -332,12 +409,87 @@ prueba('Si falla la plantilla, la fila queda en Error y se puede reintentar', ()
   assert.strictEqual(e.hojas.Certificados.datos[1][8], 'Error');
 });
 
+// --- Encuesta genérica ------------------------------------------------------
+prueba('Crear la encuesta: publicada, vinculada a la hoja, con activador y sin duplicarse', () => {
+  const e = crearEntorno([ENCABEZADOS, fila('Ana Pérez', 'ana@ejemplo.cl', '12.345.678-5', 'Webinar TEA')]);
+  e.ctx.menuCrearEncuesta();
+  const form = e.formularios['form-1'];
+  assert.strictEqual(form.publicado, true);
+  assert.ok(form.Description.includes('contacto@neurorehabacademy.cl') && !/\{\{/.test(form.Description + form.ConfirmationMessage));
+  assert.strictEqual(form.destino, 'libro-1');
+  assert.strictEqual(form.carpeta, 'carpeta-de-la-hoja');
+  assert.ok(e.hojas['Respuestas encuesta'], 'renombra la pestaña de respuestas');
+  assert.ok(e.hojas.Certificados, 'no toca la pestaña Certificados');
+  assert.strictEqual(e.triggers.length, 1);
+  assert.ok(e.ctx.revisarConfiguracion_().some(l => /✓ Encuesta creada/.test(l)));
+
+  // Los títulos de identificación son los que reconoce el activador
+  const leida = e.ctx.leerRespuestaFormulario_(Object.fromEntries(form.items.map(i => [i.Title, ['valor']])));
+  assert.strictEqual(JSON.stringify(leida), JSON.stringify({ correo: 'valor', rut: 'valor', curso: 'valor' }));
+
+  e.ctx.menuCrearEncuesta();
+  assert.strictEqual(Object.keys(e.formularios).length, 1);
+  assert.match(e.ctx.__alertas[1], /ya está creada/);
+});
+
+prueba('Enlaces por actividad: actualiza la lista y cada respuesta libera solo ese certificado', () => {
+  const e = crearEntorno([ENCABEZADOS, fila('Ana Pérez', 'ana@ejemplo.cl', '12.345.678-5', 'Webinar TEA')]);
+  e.ctx.menuCrearEncuesta();
+  const datos = e.hojas.Certificados.datos;
+  datos.push(fila('Ana Pérez', 'ana@ejemplo.cl', '12.345.678-5', 'Curso  <Bobath> & RTSS'));
+  datos.push(fila('Luis Soto', 'luis@ejemplo.cl', '11.111.111-1', 'webinar tea '));
+  e.ctx.menuEnlacesEncuesta();
+  const lista = e.formularios['form-1'].items.find(i => i.tipo === 'List');
+  assert.deepStrictEqual([...lista.ChoiceValues], ['Curso <Bobath> & RTSS', 'Webinar TEA']);
+  const html = e.ctx.__dialogos[0];
+  assert.ok(html.includes('https://forms.gle/Webinar%20TEA'));
+  assert.ok(html.includes('Certificados pendientes: 2'));
+  assert.ok(!html.includes('<Bobath>'), 'escapa los nombres');
+
+  // La opción elegida en la encuesta (espacios normalizados) coincide con la fila
+  e.ctx.alEnviarEncuesta({ triggerUid: e.triggers[0].getUniqueId(), namedValues: { 'Correo electrónico': ['ana@ejemplo.cl'], 'RUT': ['12.345.678-5'], 'Curso o actividad': [lista.ChoiceValues[0]] } });
+  assert.strictEqual(e.correos.length, 1);
+  assert.strictEqual(datos[2][8], 'Enviado');
+  assert.strictEqual(datos[1][8], '');
+});
+
+prueba('Lista de actividades: deja fuera las antiguas ya enviadas y las anuladas', () => {
+  const vieja = fila('A', 'a@ejemplo.cl', '', 'Vieja enviada', { estado: 'Enviado' });
+  const pendiente = fila('B', 'b@ejemplo.cl', '', 'Vieja pendiente');
+  vieja[5] = pendiente[5] = new Date('2025-01-10T15:00:00Z');
+  const { ctx } = crearEntorno([ENCABEZADOS, vieja, pendiente,
+    fila('C', 'c@ejemplo.cl', '', 'Reciente enviada', { estado: 'Enviado' }),
+    fila('D', 'd@ejemplo.cl', '', 'Anulada', { estado: 'Anulado' })]);
+  const cursos = ctx.actividadesParaEncuesta_(ctx.leerTabla_(), new Date('2026-12-26T12:00:00Z')).map(a => a.curso);
+  assert.deepStrictEqual([...cursos], ['Vieja pendiente', 'Reciente enviada']);
+});
+
+prueba('Si falla la vinculación, no queda una encuesta a medias y se puede reintentar', () => {
+  const opciones = { destinoFalla: true };
+  const e = crearEntorno([ENCABEZADOS], opciones);
+  assert.throws(() => e.ctx.menuCrearEncuesta(), /No se pudo vincular/);
+  assert.strictEqual(e.formularios['form-1'].enPapelera, true);
+  opciones.destinoFalla = false;
+  e.ctx.menuCrearEncuesta();
+  assert.strictEqual(e.formularios['form-2'].destino, 'libro-1');
+  assert.deepStrictEqual([...e.formularios['form-2'].items.find(i => i.tipo === 'List').ChoiceValues], ['Aún no hay actividades cargadas']);
+});
+
+prueba('Si no se puede acortar el enlace, entrega el enlace largo', () => {
+  const e = crearEntorno([ENCABEZADOS, fila('Ana', 'ana@ejemplo.cl', '', 'Curso A')], { acortadorFalla: true });
+  e.ctx.menuCrearEncuesta();
+  e.ctx.menuEnlacesEncuesta();
+  assert.match(e.ctx.__dialogos[0], /viewform\?usp=pp_url&amp;entry\.1=Curso%20A/);
+});
+
 // --- Seguridad ------------------------------------------------------------
 prueba('Un visitante del validador no puede ejecutar el menú ni el activador', () => {
   const e = crearEntorno([ENCABEZADOS, fila('Ana', 'ana@ejemplo.cl', '', 'X')],
     { usuario: '', sinUi: true, config: { REQUIERE_ENCUESTA: false } });
   assert.throws(() => e.ctx.menuGenerarPendientes(), /no autorizada/);
   assert.throws(() => e.ctx.menuInstalarActivadorEncuesta(), /no autorizada/);
+  assert.throws(() => e.ctx.menuCrearEncuesta(), /no autorizada/);
+  assert.throws(() => e.ctx.menuEnlacesEncuesta(), /no autorizada/);
   assert.throws(() => e.ctx.alEnviarEncuesta({ triggerUid: 'falso', namedValues: { Correo: ['ana@ejemplo.cl'] } }), /no autorizada/);
   assert.throws(() => e.ctx.alEnviarEncuesta({ namedValues: { Correo: ['ana@ejemplo.cl'] } }), /no autorizada/);
   assert.strictEqual(e.correos.length, 0);
