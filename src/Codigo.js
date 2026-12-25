@@ -97,6 +97,9 @@ function onOpen() {
     .addItem('Generar y enviar pendientes', 'menuGenerarPendientes')
     .addItem('Enviar solo la fila seleccionada', 'menuEnviarFilaSeleccionada')
     .addSeparator()
+    .addItem('Crear encuesta de satisfacción', 'menuCrearEncuesta')
+    .addItem('Enlaces de la encuesta por actividad', 'menuEnlacesEncuesta')
+    .addSeparator()
     .addItem('Revisar configuración', 'menuRevisarConfiguracion')
     .addItem('Activar envío al responder la encuesta', 'menuInstalarActivadorEncuesta')
     .addToUi();
@@ -153,16 +156,19 @@ function menuEnviarFilaSeleccionada() {
 
 function menuInstalarActivadorEncuesta() {
   asegurarUsoDesdeLaHoja_();
-  const ui = SpreadsheetApp.getUi();
+  SpreadsheetApp.getUi().alert(instalarActivadorEncuesta_()
+    ? 'Listo. Desde ahora, cada respuesta de la encuesta vinculada a esta hoja envía el certificado.'
+    : 'El envío automático al responder la encuesta ya estaba activado.');
+}
+
+/** Crea el activador si no existe. Devuelve true si lo creó. */
+function instalarActivadorEncuesta_() {
   const yaExiste = ScriptApp.getProjectTriggers().some(function (t) {
     return t.getHandlerFunction() === 'alEnviarEncuesta';
   });
-  if (yaExiste) {
-    ui.alert('El envío automático al responder la encuesta ya estaba activado.');
-    return;
-  }
+  if (yaExiste) return false;
   ScriptApp.newTrigger('alEnviarEncuesta').forSpreadsheet(obtenerLibro_()).onFormSubmit().create();
-  ui.alert('Listo. Desde ahora, cada respuesta de la encuesta vinculada a esta hoja envía el certificado.');
+  return true;
 }
 
 function menuRevisarConfiguracion() {
@@ -261,6 +267,7 @@ function alertarEncuestaSinCoincidencia_(respuesta, namedValues) {
       subject: '⚠️ Certificados NRA: encuesta respondida por alguien que no está en la hoja',
       name: CONFIG.NOMBRE_REMITENTE,
       htmlBody: '<p>Revisión manual en la pestaña <strong>' + h(CONFIG.NOMBRE_HOJA_ALUMNOS) + '</strong>.</p><ul>' +
+        '<li><b>Nombre:</b> ' + h((namedValues['Nombre completo'] || [''])[0] || 'N/A') + '</li>' +
         '<li><b>Correo:</b> ' + h(respuesta.correo || 'N/A') + '</li>' +
         '<li><b>RUT:</b> ' + h(respuesta.rut || 'N/A') + '</li>' +
         '<li><b>Curso:</b> ' + h(respuesta.curso || 'N/A') + '</li>' +
@@ -555,6 +562,12 @@ function revisarConfiguracion_() {
   lineas.push(activador
     ? ok + 'Envío al responder la encuesta activado.'
     : aviso + 'Envío al responder la encuesta sin activar (menú > Activar envío al responder la encuesta).');
+
+  try {
+    lineas.push(revisarEncuesta_());
+  } catch (err) {
+    lineas.push(mal + 'Encuesta: ' + err.message);
+  }
 
   lineas.push(aviso + 'Correos disponibles hoy: ' + MailApp.getRemainingDailyQuota() + '.');
   return lineas;

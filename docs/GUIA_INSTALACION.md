@@ -80,6 +80,7 @@ Tiempo estimado: 30 a 45 minutos la primera vez.
 | `src/Config.js` | `Config` | Secuencia de comandos |
 | `src/Codigo.js` | `Codigo` (puedes reemplazar `Código.gs`) | Secuencia de comandos |
 | `src/QR_Libreria.js` | `QR_Libreria` | Secuencia de comandos |
+| `src/Encuesta.js` | `Encuesta` | Secuencia de comandos |
 | `src/Validador.html` | `Validador` | HTML (debe llamarse exactamente así) |
 
    Borra el código de ejemplo (`function myFunction`) antes de pegar.
@@ -120,17 +121,31 @@ Tiempo estimado: 30 a 45 minutos la primera vez.
 ### Permisos (solo la primera vez)
 Google pide autorizar el acceso a Sheets, Slides, Drive y Gmail. Haz clic en **Continuar**, elige tu cuenta, y si aparece "Google no verificó esta app", **Configuración avanzada > Ir a Certificados NRA (no seguro)**. Es seguro porque el código es tuyo y corre en tu cuenta. Luego **Permitir**.
 
-## Paso 7 · Conectar la encuesta de satisfacción
+## Paso 7 · Crear y conectar la encuesta de satisfacción
 
-1. Abre (o crea) la encuesta en Google Forms.
-2. Para identificar a la persona, el formulario debe pedir el correo:
-   - **Configuración > Respuestas > Recopilar direcciones de correo electrónico** (recomendado: "Verificado" evita correos mal escritos), **o**
-   - una pregunta obligatoria llamada `Correo electrónico`.
-3. Agrega una pregunta obligatoria **`RUT`** (o `RUT (sin puntos ni guión)`). La persona se identifica por **correo o RUT**: basta que coincida uno, así un correo mal escrito no la deja sin certificado. El certificado siempre se envía al correo registrado en la hoja, no al que escribió en la encuesta.
-   Opcional: una pregunta **`Curso`** (mejor desplegable, con los mismos nombres de la hoja), útil si una misma persona hizo varias actividades. Sin esta pregunta, al responder se envían **todos** sus certificados pendientes.
-4. En la pestaña **Respuestas**, haz clic en **Vincular con Hojas de cálculo > Seleccionar hoja de cálculo existente** y elige esta misma hoja. Se crea una pestaña nueva con las respuestas; no la renombres a "Certificados".
-5. En la hoja: **🎓 NeuroRehab Academy > Activar envío al responder la encuesta**. (Equivale a crear a mano el activador `alEnviarEncuesta` "Al enviarse el formulario"; no lo crees dos veces.)
-6. Prueba respondiendo la encuesta con tu correo: en menos de un minuto llega el certificado y la columna **Encuesta** queda con la fecha.
+Es una sola encuesta genérica para todos los cursos, webinars, mentorías y asesorías. El script la crea en tu cuenta, la vincula a la hoja y activa el envío del certificado.
+
+> Los puntos 1 y 2 son para quien instaló el sistema antes de que existiera la encuesta. Si acabas de instalar todo en el paso 4, empieza en el 3.
+
+1. En Apps Script, abre `Codigo`, borra todo y pega el contenido nuevo de `src/Codigo.js`. **No toques `Config`**: tiene tus IDs y no cambió.
+2. Con el botón **+**, crea un archivo de secuencia de comandos llamado `Encuesta` y pega `src/Encuesta.js`. Guarda (Cmd + S). No hace falta usar "Implementar": el validador publicado sigue igual.
+3. Recarga la hoja y usa **🎓 NeuroRehab Academy > Crear encuesta de satisfacción**. Google pedirá permisos otra vez, porque ahora el script también usa Formularios. Acéptalos y, si la encuesta no se crea sola después, vuelve a pulsar la opción del menú.
+4. Abre la encuesta (queda en la misma carpeta que la hoja) y revisa dos cosas:
+   - Que esté **publicada** y que quienes responden sean **Cualquier persona con el enlace** (botón **Publicado** o **Compartir**, arriba a la derecha).
+   - Que las preguntas te gusten. Puedes editar todo, salvo los títulos `Correo electrónico`, `RUT` y `Curso o actividad`, que el script usa para saber qué certificado enviar.
+5. **Prueba:** agrega una fila con tu correo y tu RUT, usa **Enlaces de la encuesta por actividad**, abre el enlace en una ventana de incógnito y responde. En unos minutos llega el certificado y la columna **Encuesta** queda con la fecha.
+
+**Para cada actividad nueva**
+
+1. Agrega en `Certificados` solo a quienes **asistieron o aprobaron**. La encuesta no comprueba asistencia: quien está en la hoja y responde recibe su certificado.
+2. Usa **Enlaces de la encuesta por actividad**. Actualiza la lista de actividades y te da un mensaje listo para copiar, con un enlace que trae la actividad ya elegida.
+3. Envía ese mensaje a los participantes por correo o WhatsApp.
+
+Escribe el nombre de la actividad igual en todas sus filas. Si repites un curso, distingue la edición (por ejemplo, "Curso Neurodesarrollo · marzo 2027"), para que cada respuesta corresponda a una sola.
+
+La persona se identifica por **correo o RUT**: basta que coincida uno, y además la actividad. El certificado siempre se envía al correo registrado en la hoja, no al que escribió en la encuesta. Las respuestas quedan en la pestaña **Respuestas encuesta**.
+
+> Si prefieres usar otro formulario tuyo, vincúlalo a esta hoja (Respuestas > Vincular con Hojas de cálculo), con preguntas llamadas `Correo electrónico`, `RUT` y `Curso o actividad`, y usa "Activar envío al responder la encuesta". Sin la pregunta de actividad, cada respuesta envía **todos** los certificados pendientes de esa persona.
 
 **¿Qué hace `REQUIERE_ENCUESTA`?**
 - `true` (recomendado): el certificado se entrega **solo** al responder la encuesta. El menú "Generar y enviar pendientes" se salta a quien no la ha respondido (te dice cuántos esperan). Para casos especiales, "Enviar solo la fila seleccionada" envía igual.
@@ -176,7 +191,7 @@ Crea en el sitio una página con la dirección exacta `https://neurorehabacademy
 ## Uso diario
 
 1. Agrega a los participantes en la pestaña `Certificados` (Nombre, Correo, RUT, Curso, Horas, Fecha, Tipo).
-2. Envía la encuesta a los participantes. Cada respuesta dispara su certificado.
+2. Usa **Enlaces de la encuesta por actividad** y envía el mensaje a los participantes. Cada respuesta dispara su certificado.
 3. Para enviar en lote sin encuesta (o con `REQUIERE_ENCUESTA: false`): **Generar y enviar pendientes**. Envía hasta 20 por vez (`MAX_POR_EJECUCION`); si quedan, vuelve a usarlo.
 4. Si algo falló, la fila queda con Estado `Error` y el motivo en **Detalle**. Corrige el dato y vuelve a usar el menú: las filas en error se reintentan solas.
 
@@ -213,5 +228,6 @@ Cada certificado tarda unos 10 a 15 segundos. Si un día tienes más participant
 | El certificado sale sin QR | Falta `URL_VALIDADOR`, o el cuadrado de la plantilla tiene algo más que `{{QR}}` |
 | El QR abre otra versión o da error | Se creó una implementación nueva. Usa siempre "Gestionar implementaciones > Nueva versión" |
 | Respondí la encuesta y no llegó nada | Pestaña Registro: "Encuesta sin coincidencia" (ni correo ni RUT coinciden) o "Encuesta sin procesar". Menú > Revisar configuración: ¿el activador está activo? |
+| La encuesta pide iniciar sesión o dice que no acepta respuestas | Ábrela en Google Forms: debe estar publicada y con "Cualquier persona con el enlace" |
 | Estado `Error` con "RUT no válido" | Revisa el dígito verificador, o usa `VALIDAR_RUT_CHILENO: false` |
 | "Se acabó el cupo diario" | Límite de Gmail. Sigue al día siguiente |
