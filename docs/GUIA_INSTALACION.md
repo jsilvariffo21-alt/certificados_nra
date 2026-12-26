@@ -24,9 +24,9 @@ Tiempo estimado: 30 a 45 minutos la primera vez.
 
 | Encabezado | ¿Quién lo llena? | Notas |
 |---|---|---|
-| Nombre | Tú | Nombre como debe salir en el certificado |
+| Nombre | Tú o la encuesta | Si lo dejas vacío o incompleto, se completa con la respuesta de la encuesta |
 | Correo | Tú | Debe ser el mismo que la persona use en la encuesta |
-| RUT | Tú | Con o sin puntos y guion. Se valida el dígito verificador |
+| RUT | Tú o la encuesta | Si lo dejas vacío, se completa con la respuesta de la encuesta. Con o sin puntos y guion. Se valida el dígito verificador |
 | Curso | Tú | Nombre del curso, webinar, mentoría o asesoría |
 | Horas | Tú | Número de horas |
 | Fecha | Tú | Fecha de la actividad (formato fecha) |
@@ -132,7 +132,7 @@ Es una sola encuesta genérica para todos los cursos, webinars, mentorías y ase
 3. Recarga la hoja y usa **🎓 NeuroRehab Academy > Crear encuesta de satisfacción**. Google pedirá permisos otra vez, porque ahora el script también usa Formularios. Acéptalos y, si la encuesta no se crea sola después, vuelve a pulsar la opción del menú.
 4. Abre la encuesta (queda en la misma carpeta que la hoja) y revisa dos cosas:
    - Que esté **publicada** y que quienes responden sean **Cualquier persona con el enlace** (botón **Publicado** o **Compartir**, arriba a la derecha).
-   - Que las preguntas te gusten. Puedes editar todo, salvo los títulos `Correo electrónico`, `RUT` y `Curso o actividad`, que el script usa para saber qué certificado enviar.
+   - Que las preguntas te gusten. Puedes editar todo, salvo los títulos `Correo electrónico`, `RUT`, `Nombre completo` y `Curso o actividad`, que el script usa para saber qué certificado enviar.
 5. **Prueba:** agrega una fila con tu correo y tu RUT, usa **Enlaces de la encuesta por actividad**, abre el enlace en una ventana de incógnito y responde. En unos minutos llega el certificado y la columna **Encuesta** queda con la fecha.
 
 **Para cada actividad nueva**
@@ -145,7 +145,13 @@ Escribe el nombre de la actividad igual en todas sus filas. Si repites un curso,
 
 La persona se identifica por **correo o RUT**: basta que coincida uno, y además la actividad. El certificado siempre se envía al correo registrado en la hoja, no al que escribió en la encuesta. Las respuestas quedan en la pestaña **Respuestas encuesta**.
 
-> Si prefieres usar otro formulario tuyo, vincúlalo a esta hoja (Respuestas > Vincular con Hojas de cálculo), con preguntas llamadas `Correo electrónico`, `RUT` y `Curso o actividad`, y usa "Activar envío al responder la encuesta". Sin la pregunta de actividad, cada respuesta envía **todos** los certificados pendientes de esa persona.
+**Datos que completa la encuesta.** Basta con poner en la hoja Correo, Curso, Horas, Fecha y Tipo. Al responder:
+- El **RUT** se escribe en la fila si estaba vacío o no era válido.
+- El **nombre** se escribe si estaba vacío o si la respuesta lo completa ("Carlos Ahumada" pasa a "Carlos Ahumada Romero").
+- Si la persona escribe un nombre o RUT **distinto** al de la hoja, se usa el de la hoja y queda anotado en **Registro**.
+- Si el RUT no es válido o faltan Curso, Horas o Fecha, el certificado no sale: la fila queda en `Error` y llega un aviso a `CORREO_ALERTAS`. Con un RUT mal escrito, la persona puede responder de nuevo; si no tiene RUT chileno, borra la celda RUT y usa "Enviar solo la fila seleccionada" (el certificado sale sin documento).
+
+> Si prefieres usar otro formulario tuyo, vincúlalo a esta hoja (Respuestas > Vincular con Hojas de cálculo), con preguntas llamadas `Correo electrónico`, `RUT`, `Nombre completo` y `Curso o actividad`, y usa "Activar envío al responder la encuesta". Sin la pregunta de actividad, cada respuesta envía **todos** los certificados pendientes de esa persona.
 
 **¿Qué hace `REQUIERE_ENCUESTA`?**
 - `true` (recomendado): el certificado se entrega **solo** al responder la encuesta. El menú "Generar y enviar pendientes" se salta a quien no la ha respondido (te dice cuántos esperan). Para casos especiales, "Enviar solo la fila seleccionada" envía igual.
@@ -190,7 +196,7 @@ Crea en el sitio una página con la dirección exacta `https://neurorehabacademy
 
 ## Uso diario
 
-1. Agrega a los participantes en la pestaña `Certificados` (Nombre, Correo, RUT, Curso, Horas, Fecha, Tipo).
+1. Agrega a los participantes en la pestaña `Certificados` (Correo, Curso, Horas, Fecha y Tipo; Nombre y RUT si los tienes, o los completa la encuesta).
 2. Usa **Enlaces de la encuesta por actividad** y envía el mensaje a los participantes. Cada respuesta dispara su certificado.
 3. Para enviar en lote sin encuesta (o con `REQUIERE_ENCUESTA: false`): **Generar y enviar pendientes**. Envía hasta 20 por vez (`MAX_POR_EJECUCION`); si quedan, vuelve a usarlo.
 4. Si algo falló, la fila queda con Estado `Error` y el motivo en **Detalle**. Corrige el dato y vuelve a usar el menú: las filas en error se reintentan solas.

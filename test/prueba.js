@@ -24,6 +24,7 @@ function crearEntorno(filas, opciones = {}) {
       setName: n => { hojas[n] = hojas[nombre]; delete hojas[nombre]; nombre = n; },
       getDataRange: () => ({ getValues: () => datos.map(r => r.slice()) }),
       getRange: (r, c) => ({
+        setNumberFormat() { return this; },
         setValue: v => { while (datos.length < r) datos.push([]); datos[r - 1][c - 1] = v; },
         getValue: () => (datos[r - 1] || [])[c - 1],
         getRow: () => r,
@@ -425,7 +426,7 @@ prueba('Crear la encuesta: publicada, vinculada a la hoja, con activador y sin d
 
   // Los títulos de identificación son los que reconoce el activador
   const leida = e.ctx.leerRespuestaFormulario_(Object.fromEntries(form.items.map(i => [i.Title, ['valor']])));
-  assert.strictEqual(JSON.stringify(leida), JSON.stringify({ correo: 'valor', rut: 'valor', curso: 'valor' }));
+  assert.strictEqual(JSON.stringify(leida), JSON.stringify({ correo: 'valor', rut: 'valor', nombre: 'valor', curso: 'valor' }));
 
   e.ctx.menuCrearEncuesta();
   assert.strictEqual(Object.keys(e.formularios).length, 1);
@@ -480,6 +481,75 @@ prueba('Si no se puede acortar el enlace, entrega el enlace largo', () => {
   e.ctx.menuCrearEncuesta();
   e.ctx.menuEnlacesEncuesta();
   assert.match(e.ctx.__dialogos[0], /viewform\?usp=pp_url&amp;entry\.1=Curso%20A/);
+});
+
+// --- Datos que completa la encuesta ------------------------------------------
+function responder(filaDatos, respuesta) {
+  const trigger = { getHandlerFunction: () => 'alEnviarEncuesta', getUniqueId: () => 'uid-1' };
+  const e = crearEntorno([ENCABEZADOS, filaDatos], { triggers: [trigger] });
+  e.f = e.hojas.Certificados.datos[1];
+  e.responder = r => e.ctx.alEnviarEncuesta({ triggerUid: 'uid-1', namedValues: r });
+  e.responder(respuesta);
+  return e;
+}
+const resp = (nombre, rut) => ({ 'Correo electrónico': ['c@ejemplo.cl'], 'RUT': [rut], 'Nombre completo': [nombre], 'Curso o actividad': ['Curso A'] });
+
+prueba('Con solo el correo en la hoja, la encuesta completa nombre y RUT y salen en el certificado', () => {
+  const e = responder(fila('', 'c@ejemplo.cl', '', 'Curso A'), resp('  CARLOS  ahumada de la PEÑA ', '123456785'));
+  assert.strictEqual(e.f[0], 'CARLOS ahumada de la PEÑA');
+  assert.strictEqual(e.f[2], '12.345.678-5');
+  assert.strictEqual(e.f[8], 'Enviado');
+  assert.match(e.presentaciones[0].textos.texto, /^CARLOS ahumada de la PEÑA 12\.345\.678-5 /);
+  assert.strictEqual(e.ctx.limpiarNombre_('maría-josé DE LA peña'.toLowerCase()), 'María-José de la Peña');
+  assert.strictEqual(e.ctx.limpiarNombre_("JUAN O'HIGGINS DEL RÍO"), "Juan O'Higgins del Río");
+  assert.strictEqual(e.ctx.limpiarNombre_('=IMPORTXML("x")'), 'IMPORTXML("x")');
+});
+
+prueba('Un nombre parcial se completa; uno distinto o más corto no reemplaza al de la hoja', () => {
+  assert.strictEqual(responder(fila('Carlos Ahumada ', 'c@ejemplo.cl', '', 'Curso A'), resp('carlos andrés ahumada romero', '12345678-5')).f[0], 'Carlos Andrés Ahumada Romero');
+  assert.strictEqual(responder(fila('Carlos Ahumada Romero', 'c@ejemplo.cl', '', 'Curso A'), resp('Carlos Ahumada', '12345678-5')).f[0], 'Carlos Ahumada Romero');
+  const e = responder(fila('Carlos Ahumada', 'c@ejemplo.cl', '11.111.111-1', 'Curso A'), resp('Pedro Soto', '12345678-5'));
+  assert.strictEqual(e.f[0], 'Carlos Ahumada');
+  assert.strictEqual(e.f[2], '11.111.111-1');
+  assert.strictEqual(e.f[8], 'Enviado');
+  assert.ok(e.hojas.Registro.datos.some(r => r[1] === 'Encuesta con datos distintos' && /Pedro Soto.*12\.345\.678-5/.test(r[2])));
+});
+
+prueba('RUT mal escrito: no sale el certificado, avisa al equipo y se corrige al responder de nuevo', () => {
+  const e = responder(fila('', 'c@ejemplo.cl', '', 'Curso A'), resp('Carlos Ahumada', '12.345.678-9'));
+  assert.strictEqual(e.f[8], 'Error');
+  assert.strictEqual(e.correos.length, 1);
+  assert.strictEqual(e.correos[0].to, 'neurorehab.academy@gmail.com');
+  assert.match(e.correos[0].htmlBody, /fila 2[\s\S]*RUT no válido/);
+  e.responder(resp('Carlos Ahumada', '12.345.678-5'));
+  assert.strictEqual(e.f[8], 'Enviado');
+  assert.strictEqual(e.f[2], '12.345.678-5');
+  assert.strictEqual(e.correos[1].to, 'c@ejemplo.cl');
+});
+
+prueba('Una respuesta posterior no cambia un certificado ya enviado', () => {
+  const e = responder(fila('Carlos Ahumada', 'c@ejemplo.cl', '', 'Curso A', { estado: 'Enviado', codigo: 'NRA-2026-AAAAAA' }), resp('Carlos Ahumada Romero', '12.345.678-5'));
+  assert.strictEqual(e.f[0], 'Carlos Ahumada');
+  assert.strictEqual(e.f[2], '');
+  assert.strictEqual(e.correos.length, 0);
+});
+
+prueba('Sin horas o fecha no sale un certificado incompleto', () => {
+  const f = fila('Carlos Ahumada', 'c@ejemplo.cl', '', 'Curso A');
+  f[4] = ''; f[5] = '';
+  const e = responder(f, resp('Carlos Ahumada', '12.345.678-5'));
+  assert.strictEqual(e.f[8], 'Error');
+  assert.match(e.f[12], /Falta completar en la hoja: Horas, Fecha/);
+  assert.strictEqual(e.f[6], '', 'no gasta un código');
+  assert.strictEqual(e.pdfs.length, 0);
+});
+
+prueba('Una fila sin nombre aparece en los enlaces y el menú la cuenta como esperando la encuesta', () => {
+  const e = crearEntorno([ENCABEZADOS, fila('', 'c@ejemplo.cl', '', 'Curso A')]);
+  assert.strictEqual(e.ctx.actividadesParaEncuesta_(e.ctx.leerTabla_(), new Date()).length, 1);
+  e.ctx.menuGenerarPendientes();
+  assert.match(e.ctx.__alertas[0], /Esperando la encuesta: 1/);
+  assert.strictEqual(e.correos.length, 0);
 });
 
 // --- Seguridad ------------------------------------------------------------

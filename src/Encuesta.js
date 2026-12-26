@@ -8,8 +8,9 @@
 // cada respuesta libera solo el certificado de esa actividad.
 //
 // Puedes editar las preguntas en Google Forms cuando quieras, salvo los
-// títulos "Correo electrónico", "RUT" y "Curso o actividad": el script los
-// usa para saber qué certificado enviar.
+// títulos "Correo electrónico", "RUT", "Nombre completo" y "Curso o
+// actividad": el script los usa para saber qué certificado enviar y para
+// completar en la hoja el nombre y el RUT que falten.
 // =====================================================================
 
 // {{CONTACTO}} se reemplaza por RESPONDER_A de Config.
@@ -230,7 +231,7 @@ function actividadesParaEncuesta_(tabla, hoy) {
   tabla.filas.forEach(function (f) {
     const curso = String(f[m.curso] || '').replace(/\s+/g, ' ').trim();
     const estado = String(f[m.estado] || '').trim();
-    if (!curso || !f[m.nombre] || estado === ESTADO.ANULADO) return;
+    if (!curso || !f[m.correo] || estado === ESTADO.ANULADO) return;
     const pendiente = estado !== ESTADO.ENVIADO;
     const fecha = f[m.fecha] ? new Date(f[m.fecha]).getTime() : NaN;
     if (!pendiente && !(fecha >= desde)) return;
@@ -305,8 +306,9 @@ function revisarEncuesta_() {
   const form = abrirEncuesta_();
   if (!form) return '• Encuesta sin crear (menú > Crear encuesta de satisfacción).';
   const titulos = form.getItems().map(function (i) { return normalizarTexto_(i.getTitle()); });
-  const faltan = ['correo', 'rut', 'curso'].filter(function (k) {
-    return !CONFIG.PREGUNTAS_FORM[k].some(function (n) { return titulos.indexOf(normalizarTexto_(n)) !== -1; });
+  const faltan = ['correo', 'rut', 'nombre', 'curso'].filter(function (k) {
+    const opciones = k === 'nombre' ? preguntasNombre_() : CONFIG.PREGUNTAS_FORM[k];
+    return !opciones.some(function (n) { return titulos.indexOf(normalizarTexto_(n)) !== -1; });
   });
   if (faltan.length) return '✗ A la encuesta le falta la pregunta de: ' + faltan.join(', ') + '.';
   if (!form.isPublished()) return '✗ La encuesta no está publicada: ábrela en Google Forms y pulsa Publicar.';

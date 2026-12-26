@@ -5,7 +5,7 @@ Sistema de certificados de **NeuroRehab Academy** en Google Apps Script, para cu
 - Genera el certificado en PDF desde una plantilla de Google Slides, con **código único** y **QR**.
 - Lo guarda en Google Drive y lo envía por Gmail.
 - **Validador web público** (incrustable en el sitio de NRA) para verificar cualquier certificado por su código, con el RUT parcialmente oculto y registro de cada consulta (`Log_Validaciones`).
-- **Envío al responder la encuesta de satisfacción** (Google Forms): identifica a la persona por correo o RUT.
+- **Envío al responder la encuesta de satisfacción** (Google Forms): identifica a la persona por correo o RUT y completa en la hoja el nombre y el RUT que falten.
 - Evita envíos duplicados (candado y control de estado), respeta los cupos de Gmail y deja registro de envíos y errores.
 
 👉 **Instalación paso a paso:** [docs/GUIA_INSTALACION.md](docs/GUIA_INSTALACION.md)
