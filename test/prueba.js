@@ -96,7 +96,8 @@ function crearEntorno(filas, opciones = {}) {
   function crearForma(texto) {
     const forma = {
       texto, imagen: null,
-      getText: () => ({ asString: () => forma.texto, setText: t => { forma.texto = t; } }),
+      getText: () => ({ asString: () => forma.texto, setText: t => { forma.texto = t; },
+        getTextStyle: () => ({ setFontSize: n => { forma.tamano = n; } }) }),
       replaceWithImage: b => { forma.imagen = b; forma.texto = '[IMAGEN]'; },
     };
     return { getPageElementType: () => 'SHAPE', asShape: () => forma, forma };
@@ -108,9 +109,10 @@ function crearEntorno(filas, opciones = {}) {
       const qr = crearForma('{{QR}}');
       const textos = crearForma('{{NOMBRE}} {{RUT}} {{CURSO}} {{HORAS}} {{FECHA}} {{FECHA_LARGA}} {{CODIGO}}');
       const grupo = { getPageElementType: () => 'GROUP', asGroup: () => ({ getChildren: () => [qr] }) };
-      const elementos = [textos, grupo];
+      const titulo = crearForma('{{CURSO}}');
+      const elementos = [textos, titulo, grupo];
       const p = {
-        id, qr: qr.forma, textos: textos.forma, guardado: false,
+        id, qr: qr.forma, textos: textos.forma, titulo: titulo.forma, guardado: false,
         getSlides: () => [{ getPageElements: () => elementos }],
         replaceAllText: (a, b) => { textos.forma.texto = textos.forma.texto.split(a).join(b); },
         saveAndClose: () => { p.guardado = true; },
@@ -374,6 +376,17 @@ prueba('Sin REQUIERE_ENCUESTA el menú envía; RUT inválido queda en Error y no
   assert.strictEqual(d[2][8], 'Error');
   assert.match(d[2][12], /RUT no válido/);
   assert.match(e.ctx.__alertas[0], /enviados: 1[\s\S]*Con error: 1/);
+});
+
+prueba('Un título de curso muy largo usa letra más chica; uno normal conserva la de la plantilla', () => {
+  const tamano = curso => {
+    const e = crearEntorno([ENCABEZADOS, fila('Ana', 'ana@ejemplo.cl', '', curso)], { config: { REQUIERE_ENCUESTA: false } });
+    e.ctx.menuGenerarPendientes();
+    return e.presentaciones[0].titulo.tamano;
+  };
+  assert.strictEqual(tamano('Parálisis cerebral: abordaje integral y planteamiento de objetivos'), undefined);
+  assert.strictEqual(tamano('x'.repeat(100)), 20);
+  assert.strictEqual(tamano('x'.repeat(150)), 17);
 });
 
 prueba('Plantilla por tipo de actividad', () => {

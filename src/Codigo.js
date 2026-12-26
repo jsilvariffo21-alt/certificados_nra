@@ -520,6 +520,13 @@ function generarPdf_(idPlantilla, carpeta, datos) {
         if (qrBlob) forma.replaceWithImage(qrBlob);
         else forma.getText().setText('');
       });
+      // Un título muy largo no cabe en dos líneas con la letra de la plantilla: se achica
+      const tamano = tamanoTitulo_(datos.curso);
+      if (tamano) {
+        recorrerFormas_(slide.getPageElements(), function (forma) {
+          if (forma.getText().asString().trim() === '{{CURSO}}') forma.getText().getTextStyle().setFontSize(tamano);
+        });
+      }
     });
     Object.keys(reemplazos).forEach(function (marcador) {
       presentacion.replaceAllText(marcador, reemplazos[marcador] || '');
@@ -531,6 +538,12 @@ function generarPdf_(idPlantilla, carpeta, datos) {
   } finally {
     copia.setTrashed(true); // siempre se borra la copia temporal, aunque falle algo
   }
+}
+
+/** Tamaño de letra para títulos que no caben en dos líneas a 24 pt; null si caben. */
+function tamanoTitulo_(curso) {
+  const largo = String(curso || '').length;
+  return largo <= 85 ? null : largo <= 110 ? 20 : 17;
 }
 
 /** Recorre formas, incluidas las que están dentro de grupos. */
