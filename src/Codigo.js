@@ -206,18 +206,22 @@ function alEnviarEncuesta(e) {
     const resultados = [];
     filas.forEach(function (numFila) {
       marcarEncuesta_(tabla, numFila);
-      resultados.push(procesarFila_(tabla, numFila, { origen: 'encuesta', ignorarEncuesta: true }));
+      completarDatosDesdeEncuesta_(tabla, numFila, respuesta);
+      const r = procesarFila_(tabla, numFila, { origen: 'encuesta', ignorarEncuesta: true });
+      if (r === 'error') alertarCertificadoDetenido_(tabla, numFila);
+      resultados.push(r);
     });
     return resultados;
   }, 5 * 60 * 1000);
 
   if (resultado === null) {
-    registrar_('Encuesta sin procesar', 'Había otro envío en curso. Usa "Generar y enviar pendientes".',
+    registrar_('Encuesta sin procesar', 'Había otro envío en curso. Copia a la fila los datos que falten desde la pestaña de respuestas ' +
+      'y usa "Enviar solo la fila seleccionada".',
       respuesta.correo, '');
   }
 }
 
-/** Extrae correo, RUT y curso de la respuesta, aceptando variantes del nombre de la pregunta. */
+/** Extrae correo, RUT, nombre y curso de la respuesta, aceptando variantes del nombre de la pregunta. */
 function leerRespuestaFormulario_(namedValues) {
   const porClave = {};
   Object.keys(namedValues).forEach(function (k) {
@@ -234,8 +238,55 @@ function leerRespuestaFormulario_(namedValues) {
   return {
     correo: buscar(CONFIG.PREGUNTAS_FORM.correo).toLowerCase(),
     rut: buscar(CONFIG.PREGUNTAS_FORM.rut),
+    nombre: buscar(preguntasNombre_()),
     curso: buscar(CONFIG.PREGUNTAS_FORM.curso),
   };
+}
+
+/** Títulos posibles de la pregunta del nombre. Se pueden cambiar con PREGUNTAS_FORM.nombre en Config. */
+function preguntasNombre_() {
+  return CONFIG.PREGUNTAS_FORM.nombre || ['Nombre completo', 'Nombre y apellido', 'Nombre y apellidos', 'Nombre'];
+}
+
+/**
+ * Pasa a la fila el nombre y el RUT que la persona escribió en la encuesta.
+ * - RUT: se escribe si la celda está vacía o tiene un RUT no válido.
+ * - Nombre: se escribe si la celda está vacía o si la respuesta lo completa
+ *   ("Carlos Ahumada" -> "Carlos Ahumada Romero").
+ * Un dato distinto nunca reemplaza al de la hoja: queda anotado en Registro.
+ * Las filas ya enviadas o anuladas no se tocan (el validador lee de ellas).
+ */
+function completarDatosDesdeEncuesta_(tabla, numFila, respuesta) {
+  const m = tabla.mapa;
+  const f = tabla.filas[numFila - 2];
+  const estado = String(f[m.estado] || '').trim();
+  if (estado === ESTADO.ENVIADO || estado === ESTADO.ANULADO) return;
+
+  const distintos = [];
+  function escribir(columna, valor) {
+    // Formato de texto: conserva ceros iniciales y evita que se lea como fecha o número
+    tabla.hoja.getRange(numFila, columna + 1).setNumberFormat('@').setValue(valor);
+    f[columna] = valor;
+  }
+
+  const nombreHoja = String(f[m.nombre] || '').trim();
+  const nombre = limpiarNombre_(respuesta.nombre);
+  if (nombre && normalizarTexto_(nombre) !== normalizarTexto_(nombreHoja)) {
+    if (!nombreHoja || nombreCompleta_(nombreHoja, nombre)) escribir(m.nombre, nombre);
+    else if (!nombreCompleta_(nombre, nombreHoja)) distintos.push('Nombre: ' + nombre);
+  }
+
+  const rutHoja = String(f[m.rut] || '').trim();
+  const rut = limpiarDocumento_(respuesta.rut);
+  if (rut && limpiarRut_(rut) !== limpiarRut_(rutHoja)) {
+    if (!rutHoja || (CONFIG.VALIDAR_RUT_CHILENO && !rutEsValido_(rutHoja))) escribir(m.rut, rut);
+    else distintos.push('RUT: ' + rut);
+  }
+
+  if (distintos.length) {
+    registrar_('Encuesta con datos distintos', 'Fila ' + numFila + ': se usó lo que dice la hoja. En la encuesta escribió ' +
+      distintos.join(' · ') + '.', String(f[m.correo] || ''), '');
+  }
 }
 
 /**
@@ -280,6 +331,28 @@ function alertarEncuestaSinCoincidencia_(respuesta, namedValues) {
   }
 }
 
+/** Avisa al equipo cuando alguien respondió la encuesta y su certificado no pudo salir. */
+function alertarCertificadoDetenido_(tabla, numFila) {
+  if (!CONFIG.CORREO_ALERTAS) return;
+  try {
+    const h = escaparHtml_;
+    const f = tabla.filas[numFila - 2];
+    MailApp.sendEmail({
+      to: CONFIG.CORREO_ALERTAS,
+      subject: '⚠️ Certificados NRA: una persona respondió la encuesta y su certificado no salió',
+      name: CONFIG.NOMBRE_REMITENTE,
+      htmlBody: '<p>Revisa la <strong>fila ' + numFila + '</strong> de la pestaña <strong>' +
+        h(CONFIG.NOMBRE_HOJA_ALUMNOS) + '</strong>.</p><ul>' +
+        '<li><b>Nombre:</b> ' + h(f[tabla.mapa.nombre] || 'N/A') + '</li>' +
+        '<li><b>Correo:</b> ' + h(f[tabla.mapa.correo] || 'N/A') + '</li>' +
+        '<li><b>Motivo:</b> ' + h(tabla.ultimoError || 'Revisa la pestaña Registro') + '</li></ul>' +
+        '<p>Corrige la fila y usa "Enviar solo la fila seleccionada".</p>',
+    });
+  } catch (err) {
+    console.error('No se pudo enviar la alerta: ' + err);
+  }
+}
+
 function marcarEncuesta_(tabla, numFila) {
   if (tabla.mapa.encuesta === undefined) return;
   const celda = tabla.hoja.getRange(numFila, tabla.mapa.encuesta + 1);
@@ -299,7 +372,7 @@ function procesarPendientes_(opciones) {
   for (let i = 0; i < tabla.filas.length; i++) {
     const f = tabla.filas[i];
     const estado = String(f[m.estado] || '').trim();
-    if (!f[m.nombre] || !f[m.correo] || estado === ESTADO.ENVIADO || estado === ESTADO.ANULADO) continue;
+    if (!f[m.correo] || estado === ESTADO.ENVIADO || estado === ESTADO.ANULADO) continue;
 
     if (resumen.enviados + resumen.errores >= CONFIG.MAX_POR_EJECUCION || resumen.sinCupo) {
       resumen.pendientes++;
@@ -327,18 +400,25 @@ function procesarFila_(tabla, numFila, opciones) {
   const nombre = String(f[m.nombre] || '').trim();
   const correo = String(f[m.correo] || '').trim();
   const estado = String(f[m.estado] || '').trim();
-  if (!nombre || !correo) return 'vacia';
+  if (!correo) return 'vacia';
   if (estado === ESTADO.ENVIADO || estado === ESTADO.ANULADO) return 'ya_enviado';
 
   if (CONFIG.REQUIERE_ENCUESTA && !opciones.ignorarEncuesta &&
       m.encuesta !== undefined && !f[m.encuesta]) {
     return 'sin_encuesta';
   }
+  if (!nombre) return 'vacia'; // después de la encuesta: el nombre puede llegar con la respuesta
   if (MailApp.getRemainingDailyQuota() < 1) return 'sin_cupo';
 
   let codigo = normalizarCodigo_(f[m.codigo]);
   try {
     // Validaciones de datos
+    const faltan = ['curso', 'horas', 'fecha'].filter(function (k) {
+      return String(f[m[k]] === null || f[m[k]] === undefined ? '' : f[m[k]]).trim() === '';
+    });
+    if (faltan.length) {
+      throw new Error('Falta completar en la hoja: ' + faltan.map(function (k) { return COLUMNAS[k]; }).join(', ') + '.');
+    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) throw new Error('Correo no válido: ' + correo);
     const rutTexto = String(f[m.rut] || '').trim();
     if (rutTexto && CONFIG.VALIDAR_RUT_CHILENO && !rutEsValido_(rutTexto)) {
@@ -396,6 +476,7 @@ function procesarFila_(tabla, numFila, opciones) {
     const mensaje = err && err.message ? err.message : String(err);
     hoja.getRange(numFila, m.estado + 1).setValue(ESTADO.ERROR);
     f[m.estado] = ESTADO.ERROR;
+    tabla.ultimoError = mensaje;
     if (m.detalle !== undefined) hoja.getRange(numFila, m.detalle + 1).setValue(mensaje);
     SpreadsheetApp.flush();
     registrar_('Error', 'Fila ' + numFila + ': ' + mensaje, correo, codigo || '');
@@ -694,6 +775,37 @@ function normalizarTexto_(s) {
   return String(s === null || s === undefined ? '' : s)
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Deja el nombre listo para el certificado: sin espacios de más ni signos
+ * iniciales (Sheets leería "=..." como fórmula). Si viene todo en mayúsculas
+ * o todo en minúsculas, lo pasa a "Carlos Ahumada Romero".
+ */
+function limpiarNombre_(s) {
+  const nombre = String(s === null || s === undefined ? '' : s)
+    .replace(/\s+/g, ' ').replace(/^[\s=+\-@']+/, '').trim().slice(0, 100);
+  if (nombre !== nombre.toLowerCase() && nombre !== nombre.toUpperCase()) return nombre;
+  const particulas = ['de', 'del', 'la', 'las', 'los', 'y'];
+  return nombre.toLowerCase().split(' ').map(function (p, i) {
+    if (i > 0 && particulas.indexOf(p) !== -1) return p;
+    return p.replace(/(^|[-'’])(\S)/g, function (_, antes, letra) { return antes + letra.toUpperCase(); });
+  }).join(' ');
+}
+
+/** true si "largo" contiene todas las palabras de "corto" y alguna más. */
+function nombreCompleta_(corto, largo) {
+  const palabras = normalizarTexto_(largo).split(' ');
+  const cortas = normalizarTexto_(corto).split(' ');
+  return palabras.length > cortas.length &&
+    cortas.every(function (p) { return palabras.indexOf(p) !== -1; });
+}
+
+/** RUT con formato si es válido; si no, el documento tal como lo escribió, sin signos extraños. */
+function limpiarDocumento_(s) {
+  if (rutEsValido_(s)) return formatearRut_(s);
+  return String(s === null || s === undefined ? '' : s)
+    .replace(/[^0-9A-Za-z.\- ]/g, '').replace(/^[\s.\-]+/, '').trim().slice(0, 30);
 }
 
 function normalizarCodigo_(s) {
